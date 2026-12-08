@@ -3,11 +3,27 @@ package com.questbook.mod.quest;
 
 public class QuestObjective {
 
+    private final ObjectiveType type;
+    private final String targetId;
     private final String description;
     private final int requiredAmount;
+
     private int currentAmount;
 
-    public QuestObjective(String description, int requiredAmount) {
+    public QuestObjective(
+            ObjectiveType type,
+            String targetId,
+            String description,
+            int requiredAmount
+    ) {
+        if (type == null) {
+            throw new IllegalArgumentException("Objective type cannot be null.");
+        }
+
+        if (targetId == null || targetId.isBlank()) {
+            throw new IllegalArgumentException("Target ID cannot be empty.");
+        }
+
         if (description == null || description.isBlank()) {
             throw new IllegalArgumentException("Objective description cannot be empty.");
         }
@@ -16,6 +32,8 @@ public class QuestObjective {
             throw new IllegalArgumentException("Required amount must be greater than zero.");
         }
 
+        this.type = type;
+        this.targetId = targetId;
         this.description = description;
         this.requiredAmount = requiredAmount;
         this.currentAmount = 0;
@@ -31,6 +49,14 @@ public class QuestObjective {
 
     public boolean isCompleted() {
         return currentAmount >= requiredAmount;
+    }
+
+    public ObjectiveType getType() {
+        return type;
+    }
+
+    public String getTargetId() {
+        return targetId;
     }
 
     public String getDescription() {

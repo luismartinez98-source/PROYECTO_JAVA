@@ -115,4 +115,26 @@ public class QuestManager {
     public QuestProgress getQuestProgress(String questId) {
         return progress.get(questId);
     }
+
+
+    // Updates active objectives that match the player's action
+    public void addProgress(
+            ObjectiveType type,
+            String targetId,
+            int amount
+    ) {
+        for (Quest quest : getActiveQuests()) {
+
+            for (QuestObjective objective : quest.getObjectives()) {
+
+                if (objective.getType() == type
+                        && objective.getTargetId().equals(targetId)) {
+
+                    objective.addProgress(amount);
+                    updateQuestStatus(quest.getId());
+                }
+            }
+        }
+    }
+
 }
