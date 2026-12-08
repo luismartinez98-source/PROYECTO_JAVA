@@ -7,6 +7,7 @@ public enum ObjectiveType {
     KILL_ENTITY,
     COLLECT_ITEM,
     CRAFT_ITEM,
-    EXPLORE_BIOME
+    EXPLORE_BIOME,
+    JUMP
 
 }
