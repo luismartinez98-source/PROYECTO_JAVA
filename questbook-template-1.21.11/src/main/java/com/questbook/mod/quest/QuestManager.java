@@ -3,21 +3,17 @@ package com.questbook.mod.quest;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 public class QuestManager {
 
     private final Map<String, Quest> quests;
-    private final Set<String> activeQuests;
-    private final Set<String> completedQuests;
+    private final Map<String, QuestProgress> progress;
 
     public QuestManager() {
         quests = new HashMap<>();
-        activeQuests = new HashSet<>();
-        completedQuests = new HashSet<>();
+        progress = new HashMap<>();
     }
 
     // Registers a new quest
@@ -31,34 +27,36 @@ public class QuestManager {
         }
 
         quests.put(quest.getId(), quest);
+        progress.put(quest.getId(), new QuestProgress(quest.getId()));
     }
 
     // Activates an available quest
     public boolean activateQuest(String questId) {
-        if (!quests.containsKey(questId)) {
+        QuestProgress questProgress = progress.get(questId);
+
+        if (questProgress == null) {
             return false;
         }
 
-        if (activeQuests.contains(questId)
-                || completedQuests.contains(questId)) {
+        if (questProgress.isActive() || questProgress.isCompleted()) {
             return false;
         }
 
-        activeQuests.add(questId);
+        questProgress.activate();
         return true;
     }
 
     // Checks whether an active quest has been completed
     public void updateQuestStatus(String questId) {
         Quest quest = quests.get(questId);
+        QuestProgress questProgress = progress.get(questId);
 
-        if (quest == null || !activeQuests.contains(questId)) {
+        if (quest == null || questProgress == null) {
             return;
         }
 
-        if (quest.isCompleted()) {
-            activeQuests.remove(questId);
-            completedQuests.add(questId);
+        if (questProgress.isActive() && quest.isCompleted()) {
+            questProgress.complete();
         }
     }
 
@@ -67,10 +65,10 @@ public class QuestManager {
         List<Quest> available = new ArrayList<>();
 
         for (Quest quest : quests.values()) {
-            String id = quest.getId();
+            QuestProgress questProgress = progress.get(quest.getId());
 
-            if (!activeQuests.contains(id)
-                    && !completedQuests.contains(id)) {
+            if (!questProgress.isActive()
+                    && !questProgress.isCompleted()) {
                 available.add(quest);
             }
         }
@@ -82,8 +80,12 @@ public class QuestManager {
     public List<Quest> getActiveQuests() {
         List<Quest> active = new ArrayList<>();
 
-        for (String id : activeQuests) {
-            active.add(quests.get(id));
+        for (Quest quest : quests.values()) {
+            QuestProgress questProgress = progress.get(quest.getId());
+
+            if (questProgress.isActive()) {
+                active.add(quest);
+            }
         }
 
         return List.copyOf(active);
@@ -93,8 +95,12 @@ public class QuestManager {
     public List<Quest> getCompletedQuests() {
         List<Quest> completed = new ArrayList<>();
 
-        for (String id : completedQuests) {
-            completed.add(quests.get(id));
+        for (Quest quest : quests.values()) {
+            QuestProgress questProgress = progress.get(quest.getId());
+
+            if (questProgress.isCompleted()) {
+                completed.add(quest);
+            }
         }
 
         return List.copyOf(completed);
@@ -103,5 +109,10 @@ public class QuestManager {
     // Searches for a quest by ID
     public Quest getQuest(String questId) {
         return quests.get(questId);
+    }
+
+    // Returns the progress of a specific quest
+    public QuestProgress getQuestProgress(String questId) {
+        return progress.get(questId);
     }
 }
