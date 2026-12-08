@@ -28,6 +28,10 @@ public class QuestProgress {
         completed = true;
     }
 
+    public void restoreState(boolean active, boolean completed) {
+        this.completed = completed;
+        this.active = active && !completed;
+    }
     public String getQuestId() {
         return questId;
     }

@@ -46,6 +46,9 @@ public class QuestObjective {
 
         currentAmount = Math.min(currentAmount + amount, requiredAmount);
     }
+    public void setCurrentAmount(int amount) {
+        currentAmount = Math.max(0, Math.min(amount, requiredAmount));
+    }
 
     public boolean isCompleted() {
         return currentAmount >= requiredAmount;

@@ -137,4 +137,7 @@ public class QuestManager {
         }
     }
 
+    public List<Quest> getAllQuests() {
+        return List.copyOf(quests.values());
+    }
 }
