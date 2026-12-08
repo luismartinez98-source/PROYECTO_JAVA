@@ -1,4 +1,3 @@
-
 package com.questbook.mod.quest;
 
 import java.util.ArrayList;
@@ -11,6 +10,8 @@ public class Quest {
     private final String description;
 
     private final List<QuestObjective> objectives;
+
+    private Upgrade upgrade;
 
     public Quest(String id, String title, String description) {
         if (id == null || id.isBlank()) {
@@ -39,9 +40,39 @@ public class Quest {
         objectives.add(objective);
     }
 
+    public void setUpgrade(Upgrade upgrade) {
+        this.upgrade = upgrade;
+    }
+
+    public Upgrade getUpgrade() {
+        return upgrade;
+    }
+
     public boolean isCompleted() {
         return !objectives.isEmpty()
                 && objectives.stream().allMatch(QuestObjective::isCompleted);
+    }
+
+    public int getCompletedObjectives() {
+        int done = 0;
+        for (QuestObjective objective : objectives) {
+            if (objective.isCompleted()) {
+                done++;
+            }
+        }
+        return done;
+    }
+
+    /**
+     * Short progress text such as "2/5", using the first objective.
+     */
+    public String getProgressText() {
+        if (objectives.isEmpty()) {
+            return "0/0";
+        }
+
+        QuestObjective first = objectives.get(0);
+        return first.getCurrentAmount() + "/" + first.getRequiredAmount();
     }
 
     public String getId() {

@@ -1,136 +1,266 @@
-
 package com.questbook.mod.event;
 
 import com.questbook.mod.QuestBook;
 import com.questbook.mod.quest.ObjectiveType;
-import com.questbook.mod.quest.Quest;
-import com.questbook.mod.quest.QuestObjective;
 
-import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
+import net.minecraft.world.item.ItemStack;
 
-public class QuestEvents {
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Connects Minecraft gameplay events with the quest system.
+ */
+public final class QuestEvents {
+
+    private static final int INVENTORY_SCAN_INTERVAL = 20;
+    private static final double WALK_STEP_LIMIT = 1.5D;
+
+    private static final Map<UUID, double[]> LAST_POSITION = new HashMap<>();
+    private static final Map<UUID, Boolean> LAST_ON_GROUND = new HashMap<>();
+
+    /** Guards the re-entrant call used to cap super jump fall damage. */
+    private static final ThreadLocal<Boolean> REDUCING_FALL = ThreadLocal.withInitial(() -> false);
+
+    private static int inventoryTimer = 0;
+
+    private QuestEvents() {
+    }
 
     public static void register() {
 
-        // EVENT 1: Detect when a player breaks a block
-        PlayerBlockBreakEvents.AFTER.register(
-                (world, player, pos, state, blockEntity) -> {
+        // ---- Blocks broken ------------------------------------------------
+        PlayerBlockBreakEvents.AFTER.register((level, player, pos, state, blockEntity) -> {
 
-                    // Get the identifier of the broken block
-                    String blockId = BuiltInRegistries.BLOCK
-                            .getKey(state.getBlock())
-                            .toString();
+            String blockId = BuiltInRegistries.BLOCK
+                    .getKey(state.getBlock())
+                    .toString();
 
-                    // Update matching quest objectives
-                    QuestBook.QUEST_MANAGER.addProgress(
-                            ObjectiveType.BREAK_BLOCK,
-                            blockId,
-                            1
-                    );
+            QuestBook.QUEST_MANAGER.addProgress(ObjectiveType.BREAK_BLOCK, blockId, 1);
+        });
 
-                    // Only display messages to a server player
-                    if (!(player instanceof ServerPlayer serverPlayer)) {
-                        return;
-                    }
+        // ---- Entities killed ----------------------------------------------
+        ServerLivingEntityEvents.AFTER_DEATH.register((entity, damageSource) -> {
 
-                    if (blockId.equals("minecraft:oak_log")) {
+            if (!(damageSource.getEntity() instanceof ServerPlayer killer)) {
+                return;
+            }
 
-                        Quest quest = QuestBook.QUEST_MANAGER
-                                .getQuest("first_steps");
+            String entityId = BuiltInRegistries.ENTITY_TYPE
+                    .getKey(entity.getType())
+                    .toString();
 
-                        if (quest != null) {
+            QuestBook.QUEST_MANAGER.addProgress(
+                    ObjectiveType.KILL_ENTITY,
+                    entityId,
+                    1
+            );
+        });
 
-                            QuestObjective objective =
-                                    quest.getObjectives().get(0);
+        // ---- Damage dealt (bows) -------------------------------------------
+        ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, baseDamage, taken, blocked) -> {
 
-                            serverPlayer.displayClientMessage(
-                                    Component.literal(
-                                            "First Steps: "
-                                                    + objective.getCurrentAmount()
-                                                    + "/"
-                                                    + objective.getRequiredAmount()
-                                    ),
-                                    false
-                            );
+            if (!(source.getEntity() instanceof ServerPlayer shooter)) {
+                return;
+            }
 
-                            if (QuestBook.QUEST_MANAGER
-                                    .getQuestProgress("first_steps")
-                                    .isCompleted()) {
+            if (!(source.getDirectEntity() instanceof AbstractArrow)) {
+                return;
+            }
 
-                                serverPlayer.displayClientMessage(
-                                        Component.literal(
-                                                "Quest completed!"
-                                        ),
-                                        false
-                                );
-                            }
-                        }
-                    }
+            String entityId = BuiltInRegistries.ENTITY_TYPE
+                    .getKey(entity.getType())
+                    .toString();
+
+            QuestBook.QUEST_MANAGER.addProgress(
+                    ObjectiveType.SHOOT_ENTITY,
+                    entityId,
+                    1
+            );
+
+            // Extra arrow damage granted by the "Flechas daño" upgrade.
+            double bonus = 0.0D;
+
+            for (var upgrade : QuestBook.QUEST_MANAGER.getUpgrades()) {
+                if (upgrade.getArrowDamage() > 0.0D
+                        && QuestBook.QUEST_MANAGER.isUpgradeActive(upgrade.getId())) {
+                    bonus += upgrade.getArrowDamage();
                 }
-        );
+            }
 
-        // EVENT 2: Detect when a living entity dies
-        ServerLivingEntityEvents.AFTER_DEATH.register(
-                (entity, damageSource) -> {
+            if (bonus > 0.0D && shooter.level() instanceof net.minecraft.server.level.ServerLevel level) {
+                entity.hurtServer(level, shooter.damageSources().magic(), (float) bonus);
+            }
+        });
 
-                    // Check whether a player caused the death
-                    if (!(damageSource.getEntity()
-                            instanceof ServerPlayer killer)) {
-                        return;
-                    }
+        // ---- Player tick: walking, jumping and inventory --------------------
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
 
-                    // Get the identifier of the killed entity
-                    String entityId = BuiltInRegistries.ENTITY_TYPE
-                            .getKey(entity.getType())
-                            .toString();
+            inventoryTimer++;
 
-                    // Update matching quest objectives
-                    QuestBook.QUEST_MANAGER.addProgress(
-                            ObjectiveType.KILL_ENTITY,
-                            entityId,
-                            1
-                    );
+            boolean scanInventory = inventoryTimer >= INVENTORY_SCAN_INTERVAL;
 
-                    // Display progress for Zombie Hunter
-                    if (entityId.equals("minecraft:zombie")) {
+            if (scanInventory) {
+                inventoryTimer = 0;
+            }
 
-                        Quest quest = QuestBook.QUEST_MANAGER
-                                .getQuest("zombie_hunter");
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                trackMovement(player);
+                UpgradeApplier.sync(player, QuestBook.QUEST_MANAGER);
 
-                        if (quest != null) {
-
-                            QuestObjective objective =
-                                    quest.getObjectives().get(0);
-
-                            killer.displayClientMessage(
-                                    Component.literal(
-                                            "Zombie Hunter: "
-                                                    + objective.getCurrentAmount()
-                                                    + "/"
-                                                    + objective.getRequiredAmount()
-                                    ),
-                                    false
-                            );
-
-                            if (QuestBook.QUEST_MANAGER
-                                    .getQuestProgress("zombie_hunter")
-                                    .isCompleted()) {
-
-                                killer.displayClientMessage(
-                                        Component.literal(
-                                                "Zombie Hunter completed!"
-                                        ),
-                                        false
-                                );
-                            }
-                        }
-                    }
+                if (scanInventory) {
+                    scanInventory(player);
                 }
+            }
+
+            LaserBeam.tick(server.getPlayerList().getPlayers());
+        });
+
+        // ---- Fall damage is reduced for players with the jump upgrade ------
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
+            if (!(entity instanceof ServerPlayer player)) {
+                return true;
+            }
+
+            if (!source.is(net.minecraft.world.damagesource.DamageTypes.FALL)) {
+                return true;
+            }
+
+            if (!hasJumpUpgrade(player)) {
+                return true;
+            }
+
+            if (REDUCING_FALL.get()) {
+                return true;
+            }
+
+            // The super jump gives extra fall tolerance (2 hearts) instead of
+            // ignoring the damage completely.
+            float reduced = Math.max(0.0F, amount - 4.0F);
+
+            if (reduced <= 0.0F) {
+                return false;
+            }
+
+            reduced = Math.min(reduced, 14.0F);
+
+            REDUCING_FALL.set(true);
+
+            try {
+                player.hurtServer(
+                        (net.minecraft.server.level.ServerLevel) player.level(),
+                        source,
+                        reduced
+                );
+            } finally {
+                REDUCING_FALL.set(false);
+            }
+
+            return false;
+        });
+
+        // ---- Player join: re-apply upgrades --------------------------------
+        ServerPlayerEvents.JOIN.register(player -> {
+            UpgradeApplier.applyAll(
+                    player,
+                    QuestBook.QUEST_MANAGER
+            );
+
+            LAST_POSITION.put(player.getUUID(), positionOf(player));
+            LAST_ON_GROUND.put(player.getUUID(), player.onGround());
+        });
+
+        // ---- Respawn: the player entity is new, apply the upgrades again ----
+        ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
+            UpgradeApplier.forget(newPlayer);
+            UpgradeApplier.applyAll(newPlayer, QuestBook.QUEST_MANAGER);
+
+            LAST_POSITION.put(newPlayer.getUUID(), positionOf(newPlayer));
+            LAST_ON_GROUND.put(newPlayer.getUUID(), newPlayer.onGround());
+        });
+
+        ServerPlayerEvents.LEAVE.register(player -> {
+            LAST_POSITION.remove(player.getUUID());
+            LAST_ON_GROUND.remove(player.getUUID());
+            UpgradeApplier.forget(player);
+            LaserBeam.stop(player);
+        });
+    }
+
+    private static boolean hasJumpUpgrade(ServerPlayer player) {
+        for (var upgrade : QuestBook.QUEST_MANAGER.getUpgrades()) {
+            if (upgrade.getJumpMultiplier() > 0.0D
+                    && QuestBook.QUEST_MANAGER.isUpgradeActive(upgrade.getId())) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // ------------------------------------------------------------------
+    // Helpers
+    // ------------------------------------------------------------------
+
+    private static void trackMovement(ServerPlayer player) {
+        double[] previous = LAST_POSITION.put(player.getUUID(), positionOf(player));
+
+        if (previous != null) {
+            double dx = player.getX() - previous[0];
+            double dz = player.getZ() - previous[2];
+            double distance = Math.sqrt(dx * dx + dz * dz);
+
+            if (distance > 0.05D && distance < WALK_STEP_LIMIT) {
+                QuestBook.QUEST_MANAGER.addProgress(
+                        ObjectiveType.TRAVEL_DISTANCE,
+                        "minecraft:overworld",
+                        Math.max(1, (int) Math.round(distance))
+                );
+            }
+        }
+
+        boolean onGround = player.onGround();
+        Boolean wasOnGround = LAST_ON_GROUND.put(player.getUUID(), onGround);
+
+        if (Boolean.TRUE.equals(wasOnGround) && !onGround && player.getDeltaMovement().y > 0.0D) {
+            QuestBook.QUEST_MANAGER.addProgress(ObjectiveType.JUMP, "minecraft:player", 1);
+        }
+    }
+
+    private static double[] positionOf(ServerPlayer player) {
+        return new double[]{player.getX(), player.getY(), player.getZ()};
+    }
+
+    private static void scanInventory(ServerPlayer player) {
+        Map<String, Integer> totals = new HashMap<>();
+
+        for (ItemStack stack : player.getInventory().getNonEquipmentItems()) {
+            if (stack.isEmpty()) {
+                continue;
+            }
+
+            String itemId = BuiltInRegistries.ITEM
+                    .getKey(stack.getItem())
+                    .toString();
+
+            totals.merge(itemId, stack.getCount(), Integer::sum);
+        }
+
+        totals.forEach((itemId, count) ->
+                QuestBook.QUEST_MANAGER.setProgress(
+                        ObjectiveType.COLLECT_ITEM,
+                        itemId,
+                        count
+                )
         );
     }
 }

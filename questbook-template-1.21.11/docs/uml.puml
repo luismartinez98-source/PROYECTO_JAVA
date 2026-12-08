@@ -1,0 +1,176 @@
+﻿@startuml
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+hide circle
+
+class QuestBook {
+  + MOD_ID : String
+  + LOGGER : Logger
+  + QUEST_MANAGER : QuestManager
+  + onInitialize()
+  + id(path) : Identifier
+}
+
+class QuestManager {
+  - quests : Map<String, Quest>
+  - progress : Map<String, QuestProgress>
+  - upgrades : Map<String, Upgrade>
+  - activeByGroup : Map<String, String>
+  + registerQuest(quest)
+  + activateQuest(id) : boolean
+  + addProgress(type, target, amount)
+  + setUpgradeActive(id, active) : boolean
+  + resetAllProgress()
+}
+
+class Quest {
+  - id : String
+  - title : String
+  - description : String
+  - objectives : List<QuestObjective>
+  - upgrade : Upgrade
+  + addObjective(o)
+  + isCompleted() : boolean
+  + getProgressText() : String
+}
+
+class QuestObjective {
+  - type : ObjectiveType
+  - targetId : String
+  - description : String
+  - requiredAmount : int
+  - currentAmount : int
+  + addProgress(amount)
+  + setCurrentAmount(amount)
+  + isCompleted() : boolean
+}
+
+class QuestProgress {
+  - questId : String
+  - active : boolean
+  - completed : boolean
+  + activate()
+  + complete()
+  + restoreState(active, completed)
+}
+
+class Upgrade {
+  - id : String
+  - title : String
+  - group : String
+  - health : double
+  - damage : double
+  - arrowDamage : double
+  - jumpMultiplier : double
+  - speedMultiplier : double
+  + getSubtitle() : String
+  + hasEffects() : boolean
+}
+
+class QuestRuleController {
+  - RULES_PATH : String
+  + loadRules(manager)
+  - loadQuest(file) : Quest
+  - loadObjectives(props, quest)
+  - loadUpgrade(props, quest)
+}
+
+class QuestStorage {
+  - SAVE_FILE : Path
+  - IO_EXECUTOR : ExecutorService
+  - REPORT_EXECUTOR : ScheduledExecutorService
+  + requestSave(manager)
+  + saveNow(manager)
+  + load(manager)
+  + startReportThread(manager)
+}
+
+class QuestEvents {
+  - LAST_POSITION : Map<UUID, double[]>
+  - LAST_ON_GROUND : Map<UUID, Boolean>
+  + register()
+  - trackMovement(player)
+  - scanInventory(player)
+}
+
+class AdventurerCommand {
+  + register()
+  - reset(source) : int
+}
+
+class LaserBeam {
+  - ACTIVE : Map<UUID, Integer>
+  + start(player)
+  + stop(player)
+  + tick(players)
+}
+
+class CyclopsRay {
+  + RANGE = 100.0
+  - DAMAGE = 6.0F
+  - BURN_STAGES : Map<BlockPos, Integer>
+  + beamEnds(player) : Vec3[]
+  + strike(player)
+  + drawBeam(player)
+}
+
+class UpgradeApplier {
+  - LAST_SIGNATURE : Map<UUID, String>
+  + applyAll(player, manager)
+  + apply(player, upgrade, active)
+  + sync(player, manager)
+}
+
+class QuestNotification <<record>> {
+  + questTitle : String
+  + upgradeTitle : String
+  + hasUpgrade() : boolean
+}
+
+QuestBook --> QuestManager
+QuestRuleController --> QuestManager : crea y registra
+QuestManager --> QuestStorage : persiste
+QuestManager "1" *-- "0..*" Quest
+Quest "1" *-- "1..*" QuestObjective
+QuestManager "1" *-- "0..*" QuestProgress
+Quest "0..1" o-- Upgrade
+QuestEvents ..> QuestManager
+AdventurerCommand ..> QuestManager
+LaserBeam --> CyclopsRay
+UpgradeApplier ..> QuestManager
+QuestManager ..> QuestNotification : genera
+
+class QuestSocketServer {
+  + PORT = 25566
+  - SUBSCRIBERS : List<PrintWriter>
+  - serverSocket : ServerSocket
+  + start(server)
+  + stop()
+  + broadcast(line)
+  - handle(client)
+}
+
+class StudioApp <<Swing>> {
+  - store : QuestStore
+  - socketWriter : PrintWriter
+  + main(args)
+  - connectSocket()
+  - saveQuest()
+  - reloadQuests()
+}
+
+class QuestStore {
+  - folder : Path
+  + loadAll() : List<Definition>
+  + save(definition)
+  + delete(definition)
+  + ensureFolder(defaults)
+}
+
+StudioApp --> QuestStore : lee / escribe .properties
+StudioApp --> QuestSocketServer : TCP 25566
+QuestSocketServer ..> QuestManager : consulta / reset
+AdventurerCommand ..> QuestManager : reset
+AdventurerCommand ..> QuestRuleController : reload
+
+@enduml

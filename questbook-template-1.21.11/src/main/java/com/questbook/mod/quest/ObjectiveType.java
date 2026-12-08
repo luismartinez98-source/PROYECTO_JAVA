@@ -1,4 +1,3 @@
-
 package com.questbook.mod.quest;
 
 public enum ObjectiveType {
@@ -8,6 +7,8 @@ public enum ObjectiveType {
     COLLECT_ITEM,
     CRAFT_ITEM,
     EXPLORE_BIOME,
-    JUMP
+    JUMP,
+    TRAVEL_DISTANCE,
+    SHOOT_ENTITY
 
 }

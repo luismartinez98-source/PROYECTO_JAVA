@@ -1,0 +1,10 @@
+{
+  "laser_theme": {
+    "sounds": [
+      {
+        "name": "questbook:laser_theme",
+        "stream": true
+      }
+    ]
+  }
+}

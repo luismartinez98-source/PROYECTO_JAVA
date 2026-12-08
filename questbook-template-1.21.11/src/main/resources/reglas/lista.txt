@@ -1,2 +1,6 @@
 Objetivo1.properties
 Objetivo2.properties
+Objetivo3.properties
+Objetivo4.properties
+Objetivo5.properties
+Objetivo6.properties

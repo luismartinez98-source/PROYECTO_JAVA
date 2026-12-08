@@ -2,10 +2,11 @@
 	"schemaVersion": 1,
 	"id": "questbook",
 	"version": "${version}",
-	"name": "QuestBook",
-	"description": "This is an example description! Tell everyone what your mod is about!",
+	"name": "The adventurer's book",
+	"description": "An interactive quest book for Minecraft: browse missions, track your progress, unlock permanent upgrades and project a burning ray.",
 	"authors": [
-		"Me!"
+		"Carlos Alberto Guzmán Ramírez",
+		"Equipo The adventurer's book"
 	],
 	"contact": {
 		"homepage": "https://fabricmc.net/",

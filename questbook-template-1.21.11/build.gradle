@@ -80,3 +80,69 @@ publishing {
 		// retrieving dependencies.
 	}
 }
+
+// Adventurer's Book Studio (Swing editor + LAN monitor)
+sourceSets {
+	studio {
+		java {
+			srcDirs = ['studio/src/main/java']
+		}
+	}
+}
+
+tasks.register('studio', JavaExec) {
+	group = 'application'
+description = "Ejecuta el Adventurer's Book Studio (editor Swing + monitor LAN)"
+	mainClass = 'com.questbook.studio.StudioApp'
+	classpath = sourceSets.studio.runtimeClasspath
+}
+// Abre el Studio en segundo plano (una sola instancia) antes de runClient.
+def studioClasspath = sourceSets.studio.runtimeClasspath.asPath
+def studioBuildDir = layout.buildDirectory
+def studioProjectDir = projectDir
+
+tasks.register('studioBackground') {
+	group = 'application'
+	description = "Abre el Studio en segundo plano si no esta corriendo"
+
+	doLast {
+		File buildDirectory = studioBuildDir.get().asFile
+		File marker = new File(buildDirectory, "studio.pid")
+
+		if (marker.exists()) {
+			try {
+				long pid = marker.text.trim() as long
+				boolean alive = ProcessHandle.of(pid).map { it.isAlive() }.orElse(false)
+				if (alive) {
+					println "Studio ya esta abierto (pid $pid)"
+					return
+				}
+			} catch (Exception ignored) {
+				// marcador corrupto: se relanza
+			}
+		}
+
+		def javaHome = System.getProperty('java.home')
+		File exe = new File(javaHome, 'bin/javaw.exe')
+		if (!exe.exists()) {
+			exe = new File(javaHome, 'bin/java')
+		}
+
+		File log = new File(buildDirectory, "studio.log")
+		log.parentFile.mkdirs()
+
+		def process = new ProcessBuilder(exe.absolutePath, '-cp', studioClasspath, 'com.questbook.studio.StudioApp')
+				.directory(studioProjectDir)
+				.redirectErrorStream(true)
+				.redirectOutput(ProcessBuilder.Redirect.appendTo(log))
+				.start()
+
+		marker.parentFile.mkdirs()
+		marker.text = process.pid().toString()
+		println "Studio lanzado (pid ${process.pid()})"
+	}
+}
+
+tasks.named('runClient') {
+	dependsOn 'studioBackground'
+}
