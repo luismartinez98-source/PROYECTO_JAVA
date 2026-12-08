@@ -42,6 +42,27 @@ public class QuestBook implements ModInitializer {
 				)
 		);
 
+
+		// Create our second quest: Zombie Hunter
+		Quest zombieQuest = new Quest(
+				"zombie_hunter",
+				"Zombie Hunter",
+				"Defeat 3 zombies."
+		);
+
+		zombieQuest.addObjective(
+				new QuestObjective(
+						ObjectiveType.KILL_ENTITY,
+						"minecraft:zombie",
+						"Defeat 3 zombies",
+						3
+				)
+		);
+
+		QUEST_MANAGER.registerQuest(zombieQuest);
+		QUEST_MANAGER.activateQuest("zombie_hunter");
+
+
 		// Register and activate the quest
 		QUEST_MANAGER.registerQuest(woodQuest);
 		QUEST_MANAGER.activateQuest("first_steps");
