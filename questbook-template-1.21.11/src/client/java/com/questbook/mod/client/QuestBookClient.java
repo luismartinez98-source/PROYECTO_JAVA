@@ -51,6 +51,8 @@ public class QuestBookClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 
+		launchStudio();
+
 		LaserBeamRenderer.register();
 
 		ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) ->
@@ -103,6 +105,86 @@ public class QuestBookClient implements ClientModInitializer {
 		HudRenderCallback.EVENT.register((graphics, tickDelta) ->
 				QuestToast.render(graphics)
 		);
+	}
+
+	// ------------------------------------------------------------------
+	// Adventurer's Book Studio (Swing app)
+	// ------------------------------------------------------------------
+
+	/**
+	 * Opens the Studio (build/libs/studio.jar) when the game starts in a
+	 * development environment. If it fails, the game keeps running normally.
+	 */
+	private static void launchStudio() {
+		try {
+			net.fabricmc.loader.api.FabricLoader loader =
+					net.fabricmc.loader.api.FabricLoader.getInstance();
+
+			if (!loader.isDevelopmentEnvironment()) {
+				return;
+			}
+
+			if (System.getProperty("questbook.studio.skip") != null) {
+				return;
+			}
+
+			java.nio.file.Path gameDir = loader.getGameDir();
+			java.nio.file.Path projectDir = gameDir.resolve("..").normalize();
+
+			java.nio.file.Path jar = projectDir.resolve("build/libs/studio.jar").normalize();
+
+			if (!java.nio.file.Files.exists(jar)) {
+				System.out.println("[QuestBook] Studio no encontrado en " + jar
+						+ " (ejecuta ./gradlew studioJar)");
+				return;
+			}
+
+			// Avoid opening a second window.
+			java.nio.file.Path pidFile = gameDir.resolve("studio.pid");
+
+			if (java.nio.file.Files.exists(pidFile)) {
+				try {
+					long pid = Long.parseLong(
+							java.nio.file.Files.readString(pidFile).trim()
+					);
+
+					boolean alive = ProcessHandle.of(pid)
+							.map(ProcessHandle::isAlive)
+							.orElse(false);
+
+					if (alive) {
+						System.out.println("[QuestBook] El Studio ya esta abierto (pid " + pid + ")");
+						return;
+					}
+				} catch (Exception ignored) {
+					// pid corrupto: se relanza
+				}
+			}
+
+			String javaHome = System.getProperty("java.home");
+			java.nio.file.Path exe = java.nio.file.Path.of(javaHome, "bin", "javaw.exe");
+
+			if (!java.nio.file.Files.exists(exe)) {
+				exe = java.nio.file.Path.of(javaHome, "bin", "java");
+			}
+
+			java.io.File log = projectDir.resolve("build/studio.log").toFile();
+			log.getParentFile().mkdirs();
+
+			Process process = new ProcessBuilder(
+					exe.toString(),
+					"-jar", jar.toString()
+			)
+					.directory(projectDir.toFile())
+					.redirectErrorStream(true)
+					.redirectOutput(ProcessBuilder.Redirect.appendTo(log))
+					.start();
+
+			java.nio.file.Files.writeString(pidFile, Long.toString(process.pid()));
+			System.out.println("[QuestBook] Studio lanzado (pid " + process.pid() + ")");
+		} catch (Exception exception) {
+			System.out.println("[QuestBook] No se pudo abrir el Studio: " + exception);
+		}
 	}
 
 	// ------------------------------------------------------------------

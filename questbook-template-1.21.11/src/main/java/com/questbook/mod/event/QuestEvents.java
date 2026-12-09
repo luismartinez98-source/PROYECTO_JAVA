@@ -28,6 +28,11 @@ public final class QuestEvents {
     private static final Map<UUID, double[]> LAST_POSITION = new HashMap<>();
     private static final Map<UUID, Boolean> LAST_ON_GROUND = new HashMap<>();
 
+    /** Accumulates the walked distance without rounding it every tick. */
+    private static final Map<UUID, Double> WALK_ACCUMULATOR = new HashMap<>();
+
+    private static boolean registered = false;
+
     /** Guards the re-entrant call used to cap super jump fall damage. */
     private static final ThreadLocal<Boolean> REDUCING_FALL = ThreadLocal.withInitial(() -> false);
 
@@ -37,6 +42,11 @@ public final class QuestEvents {
     }
 
     public static void register() {
+        if (registered) {
+            return;
+        }
+
+        registered = true;
 
         // ---- Blocks broken ------------------------------------------------
         PlayerBlockBreakEvents.AFTER.register((level, player, pos, state, blockEntity) -> {
@@ -191,6 +201,7 @@ public final class QuestEvents {
         ServerPlayerEvents.LEAVE.register(player -> {
             LAST_POSITION.remove(player.getUUID());
             LAST_ON_GROUND.remove(player.getUUID());
+            WALK_ACCUMULATOR.remove(player.getUUID());
             UpgradeApplier.forget(player);
             LaserBeam.stop(player);
         });
@@ -219,12 +230,23 @@ public final class QuestEvents {
             double dz = player.getZ() - previous[2];
             double distance = Math.sqrt(dx * dx + dz * dz);
 
-            if (distance > 0.05D && distance < WALK_STEP_LIMIT) {
-                QuestBook.QUEST_MANAGER.addProgress(
-                        ObjectiveType.TRAVEL_DISTANCE,
-                        "minecraft:overworld",
-                        Math.max(1, (int) Math.round(distance))
-                );
+            if (distance > 0.01D && distance < WALK_STEP_LIMIT) {
+                double accumulated = WALK_ACCUMULATOR.getOrDefault(player.getUUID(), 0.0D)
+                        + distance;
+
+                int whole = (int) accumulated;
+
+                if (whole > 0) {
+                    QuestBook.QUEST_MANAGER.addProgress(
+                            ObjectiveType.TRAVEL_DISTANCE,
+                            "minecraft:overworld",
+                            whole
+                    );
+
+                    accumulated -= whole;
+                }
+
+                WALK_ACCUMULATOR.put(player.getUUID(), accumulated);
             }
         }
 

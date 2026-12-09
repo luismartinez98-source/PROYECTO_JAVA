@@ -156,7 +156,14 @@ public class QuestStore {
 
         Path index = folder.resolve("lista.txt");
 
-        if (Files.exists(index)) {
+        boolean hasProperties;
+
+        try (var stream = Files.list(folder)) {
+            hasProperties = stream.anyMatch(path ->
+                    path.getFileName().toString().endsWith(".properties"));
+        }
+
+        if (Files.exists(index) && hasProperties) {
             return;
         }
 
@@ -164,10 +171,18 @@ public class QuestStore {
             try (var stream = Files.list(defaults)) {
                 for (Path source : stream.toList()) {
                     if (Files.isRegularFile(source)) {
-                        Files.copy(source, folder.resolve(source.getFileName().toString()),
-                                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        Path target = folder.resolve(source.getFileName().toString());
+
+                        if (!Files.exists(target)) {
+                            Files.copy(source, target,
+                                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        }
                     }
                 }
+            }
+
+            if (!Files.exists(index)) {
+                writeIndex();
             }
         } else {
             Files.writeString(index, "", StandardCharsets.UTF_8);

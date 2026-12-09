@@ -21,6 +21,11 @@ guardado en disco y una habilidad especial ("Proyectarse") que dispara un rayo.
 
 En IntelliJ: configuración **Minecraft Client** (la genera Loom) o `./gradlew runClient`.
 
+> **Sin internet:** `./gradlew runClient` funciona igual. La tarea `downloadAssets`
+> se omite (ver `build.gradle`) y se usan los assets ya descargados. Además, el
+> juego abre el Studio automáticamente, así que tanto desde IntelliJ como desde
+> Gradle se abren las dos ventanas.
+
 ---
 
 ## 2. Controles
@@ -220,8 +225,8 @@ upgrade|<grupo>|<id>
 | `LaserClient` / `LaserMusic` / `QuestToast` / `ClientSettings` | Estado del rayo, música, notificaciones y ajustes |
 | `StudioApp` / `QuestStore` | Editor Swing y lectura/escritura de misiones |
 
-Diagrama UML: [`docs/uml-modelo-clases.png`](docs/uml-modelo-clases.png) -
-fuente editable en [`docs/uml.puml`](docs/uml.puml).
+Diagrama UML completo (sin la habilidad 'Proyectarse', que es extra):
+[`docs/uml-modelo-clases.png`](docs/uml-modelo-clases.png) - fuente editable en [`docs/uml.puml`](docs/uml.puml).
 
 ---
 
@@ -238,14 +243,21 @@ Se ejecuta **en un proceso aparte**, al mismo tiempo que Minecraft.
 
 ### 8.2 Cómo se abre
 
-| Forma | Comando | Cuándo |
-|---|---|---|
-| Automática | `./gradlew runClient` | La tarea `studioBackground` abre el Studio antes de lanzar el juego |
-| Manual | `./gradlew studio` | Si ya tienes el juego abierto o lo lanzas desde IntelliJ |
+El Studio se abre **desde el propio juego**: al arrancar el cliente en entorno de
+desarrollo, `QuestBookClient` lanza `build/libs/studio.jar`. Así funciona igual si
+lanzas el juego con `./gradlew runClient` o con el botón ▶ de IntelliJ.
 
-- Solo se abre **una instancia**: si ya está corriendo, la tarea lo detecta por el PID
-  guardado en `build/studio.pid` y no abre otra.
-- El log del proceso automático está en `build/studio.log`.
+| Forma | Cómo | Cuándo |
+|---|---|---|
+| Automática | El juego lanza `build/libs/studio.jar` | Siempre que arranca el cliente (entorno de desarrollo) |
+| Manual | `./gradlew studio` | Para abrirlo sin el juego |
+
+- Requisito: que exista `build/libs/studio.jar`. Se genera con `./gradlew build`,
+  `./gradlew studioJar` o `./gradlew runClient` (tarea `studioJar`).
+- Solo se abre una instancia: el pid queda en `run/studio.pid` y el juego comprueba
+  que ese proceso siga vivo antes de lanzar otra.
+- El log del Studio está en `build/studio.log`.
+- Para desactivarlo: arranca el juego con `-Dquestbook.studio.skip=1`.
 
 ### 8.3 Dónde guarda las misiones
 
@@ -355,7 +367,8 @@ Studio (Swing)  ──TCP──>  QuestSocketServer (mod)  ──>  QuestManager
 | "No se pudo conectar" | El mundo no está cargado, el firewall bloquea el 25566 o el puerto está ocupado |
 | Las misiones nuevas no aparecen | Guardaste en otra carpeta, o falta `/adventurer reload` |
 | Cambié `src/main/resources/reglas` y no se ve | Existe `run/config/reglas`, que tiene prioridad; edita esa o bórrala |
-| Se abre dos veces el Studio | Cierra el anterior o borra `build/studio.pid` |
+| Se abre dos veces el Studio | Cierra el anterior o borra `run/studio.pid` |
+| El juego no arranca sin internet | Ya está resuelto: `downloadAssets` se omite y se usan los assets en caché |
 
 ### 8.9 Limitación conocida
 

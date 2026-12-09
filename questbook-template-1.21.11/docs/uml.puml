@@ -1,7 +1,9 @@
-﻿@startuml
+@startuml
 skinparam classAttributeIconSize 0
 skinparam shadowing false
 hide circle
+
+title The adventurer's book - class diagram
 
 class QuestBook {
   + MOD_ID : String
@@ -9,6 +11,13 @@ class QuestBook {
   + QUEST_MANAGER : QuestManager
   + onInitialize()
   + id(path) : Identifier
+}
+
+class QuestRuleController {
+  - RULES_PATH : String
+  + loadRules(manager)
+  + externalFolder() : Path
+  + usingExternalFolder() : boolean
 }
 
 class QuestManager {
@@ -19,8 +28,19 @@ class QuestManager {
   + registerQuest(quest)
   + activateQuest(id) : boolean
   + addProgress(type, target, amount)
-  + setUpgradeActive(id, active) : boolean
+  + setUpgradeActive(id, active)
   + resetAllProgress()
+  + clearAll()
+}
+
+class QuestStorage {
+  - SAVE_FILE : Path
+  - IO_EXECUTOR : ExecutorService
+  - REPORT_EXECUTOR : ScheduledExecutorService
+  + requestSave(manager)
+  + saveNow(manager)
+  + load(manager)
+  + startReportThread(manager)
 }
 
 class Quest {
@@ -67,27 +87,16 @@ class Upgrade {
   + hasEffects() : boolean
 }
 
-class QuestRuleController {
-  - RULES_PATH : String
-  + loadRules(manager)
-  - loadQuest(file) : Quest
-  - loadObjectives(props, quest)
-  - loadUpgrade(props, quest)
-}
-
-class QuestStorage {
-  - SAVE_FILE : Path
-  - IO_EXECUTOR : ExecutorService
-  - REPORT_EXECUTOR : ScheduledExecutorService
-  + requestSave(manager)
-  + saveNow(manager)
-  + load(manager)
-  + startReportThread(manager)
+class QuestNotification <<record>> {
+  + questTitle : String
+  + upgradeTitle : String
+  + hasUpgrade() : boolean
 }
 
 class QuestEvents {
   - LAST_POSITION : Map<UUID, double[]>
   - LAST_ON_GROUND : Map<UUID, Boolean>
+  - REDUCING_FALL : ThreadLocal<Boolean>
   + register()
   - trackMovement(player)
   - scanInventory(player)
@@ -96,22 +105,7 @@ class QuestEvents {
 class AdventurerCommand {
   + register()
   - reset(source) : int
-}
-
-class LaserBeam {
-  - ACTIVE : Map<UUID, Integer>
-  + start(player)
-  + stop(player)
-  + tick(players)
-}
-
-class CyclopsRay {
-  + RANGE = 100.0
-  - DAMAGE = 6.0F
-  - BURN_STAGES : Map<BlockPos, Integer>
-  + beamEnds(player) : Vec3[]
-  + strike(player)
-  + drawBeam(player)
+  - reload(source) : int
 }
 
 class UpgradeApplier {
@@ -119,26 +113,8 @@ class UpgradeApplier {
   + applyAll(player, manager)
   + apply(player, upgrade, active)
   + sync(player, manager)
+  + forget(player)
 }
-
-class QuestNotification <<record>> {
-  + questTitle : String
-  + upgradeTitle : String
-  + hasUpgrade() : boolean
-}
-
-QuestBook --> QuestManager
-QuestRuleController --> QuestManager : crea y registra
-QuestManager --> QuestStorage : persiste
-QuestManager "1" *-- "0..*" Quest
-Quest "1" *-- "1..*" QuestObjective
-QuestManager "1" *-- "0..*" QuestProgress
-Quest "0..1" o-- Upgrade
-QuestEvents ..> QuestManager
-AdventurerCommand ..> QuestManager
-LaserBeam --> CyclopsRay
-UpgradeApplier ..> QuestManager
-QuestManager ..> QuestNotification : genera
 
 class QuestSocketServer {
   + PORT = 25566
@@ -156,21 +132,69 @@ class StudioApp <<Swing>> {
   + main(args)
   - connectSocket()
   - saveQuest()
-  - reloadQuests()
+  - reloadInGame()
 }
 
 class QuestStore {
   - folder : Path
+  + OBJECTIVE_TYPES : String[]
   + loadAll() : List<Definition>
   + save(definition)
   + delete(definition)
   + ensureFolder(defaults)
 }
 
-StudioApp --> QuestStore : lee / escribe .properties
-StudioApp --> QuestSocketServer : TCP 25566
-QuestSocketServer ..> QuestManager : consulta / reset
-AdventurerCommand ..> QuestManager : reset
-AdventurerCommand ..> QuestRuleController : reload
+class QuestBookClient {
+  + OPEN_BOOK : KeyMapping
+  + CATEGORY : KeyMapping.Category
+  + onInitializeClient()
+  - onScreenInit(screen)
+}
+
+class ClientSettings {
+  - musicVolume : int
+  + getMusicVolume() : int
+  + getMusicFactor() : float
+  + setMusicVolume(v)
+  + save()
+}
+
+class QuestToast {
+  - current : QuestNotification
+  - expiresAt : long
+  + show(notification)
+  + render(graphics)
+}
+
+class QuestBookScreen {
+  - selectedTab : int
+  - objectivesScroll : int
+  - upgradesScroll : int
+  - draggingVolume : boolean
+  + render(graphics, mouseX, mouseY, tick)
+  + mouseClicked(event, doubleClick)
+  + mouseScrolled(x, y, dx, dy)
+}
+
+QuestBook --> QuestManager
+QuestRuleController --> QuestManager : crea y registra
+QuestManager --> QuestStorage : persiste
+QuestManager "1" *-- "0..*" Quest
+Quest "1" *-- "1..*" QuestObjective
+QuestManager "1" *-- "0..*" QuestProgress
+Quest "0..1" o-- Upgrade
+StudioApp --> QuestStore : lee / escribe
+QuestBookClient --> QuestBookScreen : abre
+QuestBookClient --> ClientSettings
+
+note bottom of QuestNotification
+  Dependencias de uso:
+  QuestEvents, AdventurerCommand y UpgradeApplier -> QuestManager
+  AdventurerCommand -> QuestRuleController (reload)
+  QuestSocketServer -> QuestManager (LIST / RESET / RELOAD)
+  QuestManager -> QuestNotification (al completar)
+  QuestNotification -> QuestToast (cliente)
+  StudioApp -> QuestSocketServer (TCP 25566)
+end note
 
 @enduml
